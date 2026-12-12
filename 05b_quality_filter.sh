@@ -24,7 +24,7 @@ source "$SCRIPT_DIR/00_config.sh"
 # -------------------------
 # QC THRESHOLDS
 # -------------------------
-MIN_MEAN_COVERAGE=19
+MIN_MEAN_COVERAGE=20
 MIN_10X_BREADTH=0.90
 
 MIN_COV_PCT_DISPLAY=$(echo "$MIN_10X_BREADTH * 100" | bc -l)
