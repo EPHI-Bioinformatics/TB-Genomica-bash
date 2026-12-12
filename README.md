@@ -15,9 +15,6 @@ TB-Genomica takes paired-end Illumina reads from *M. tuberculosis* isolates and 
 
 It is written in plain Bash and Python, uses one conda environment per tool, and can be stopped and resumed at any step.
 
-**Author:** Betselot Zerihun
-**Institution:** Ethiopian Public Health Institute (EPHI), Addis Ababa, Ethiopia
-
 ---
 
 ## Contents
