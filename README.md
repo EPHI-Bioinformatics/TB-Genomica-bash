@@ -273,7 +273,7 @@ Measures mapping rate, mean depth and genome coverage for every BAM, using the H
 `05b_quality_filter.sh`
 
 Reads each Qualimap report and keeps a sample only if it has **both**:
-- mean depth **≥ 19X**
+- mean depth **≥ 20X**
 - **≥ 90%** of the genome covered at ≥ 10X
 
 The passing samples are written to `high_quality_samples.txt`. **Steps 6–10 only use samples in this list.**
