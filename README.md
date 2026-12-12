@@ -43,21 +43,24 @@ It is written in plain Bash and Python, uses one conda environment per tool, and
 
 ```mermaid
 flowchart TD
-    A[Raw FASTQ] --> B[01 Raw read stats]
-    A --> C[02 fastp trimming]
-    C --> D[03 Trimmed read stats]
-    C --> E[04 Snippy mapping & variant calling]
-    E --> F[05 Qualimap BAM QC]
-    F --> G[05b Coverage filter<br/>high_quality_samples.txt]
-    G --> H[06 TB-Profiler<br/>lineage & drug resistance]
-    G --> I[07 Variant filtering<br/>Farhat RLC mask]
-    I --> J[08 Masked consensus]
-    J --> K[09 MAFFT alignment]
-    K --> L[10 IQ-TREE phylogeny]
-    J --> M[Transmission analysis<br/>SNP distances & clusters]
+    A["Raw FASTQ reads"] --> B["01 Raw read stats"]
+    A --> C["02 fastp trimming"]
+    C --> D["03 Trimmed read stats"]
+    C --> E["04 Snippy mapping and variant calling"]
+    E --> F["05 Qualimap BAM QC"]
+    F --> G["05b Coverage filter"]
+    G --> H["06 TB-Profiler: lineage and drug resistance"]
+    G --> I["07 Variant filtering: RLC mask"]
+    I --> J["08 Masked consensus"]
+    J --> K["09 MAFFT alignment"]
+    K --> L["10 IQ-TREE phylogeny"]
+    J --> M["Transmission analysis"]
     H --> M
-    C & F & E & H & L --> N[11 MultiQC report]
-```
+    C --> N["11 MultiQC report"]
+    F --> N
+    H --> N
+    L --> N
+````
 
 | Step | Script | What it does | Main tool |
 |------|--------|--------------|-----------|
