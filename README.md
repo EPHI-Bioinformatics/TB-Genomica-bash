@@ -500,16 +500,16 @@ If you use this pipeline, please cite the tools it relies on:
 
 | Tool | Reference |
 |------|-----------|
-| fastp | Chen S. *et al.* (2018) *Bioinformatics* 34:i884–i890 | https://academic.oup.com/bioinformatics/article/34/17/i884/5093234
-| Snippy | Seemann T. https://github.com/tseemann/snippy | https://github.com/tseemann/snippy
-| Qualimap 2 | Okonechnikov K. *et al.* (2016) *Bioinformatics* 32:292–294 | http://qualimap.conesalab.org/
-| TB-Profiler | Phelan J.E. *et al.* (2019) *Genome Medicine* 11:41 |
+| fastp | Chen S. *et al.* (2018) *Bioinformatics* 34:i884–i890 | https://academic.oup.com/bioinformatics/article/34/17/i884/5093234 | 
+| Snippy | Seemann T. https://github.com/tseemann/snippy | 
+| Qualimap 2 | Okonechnikov K. *et al.* (2016) *Bioinformatics* 32:292–294 | http://qualimap.conesalab.org | 
+| TB-Profiler | Phelan J.E. *et al.* (2019) *Genome Medicine* 11:41 | https://tbdr.lshtm.ac.uk  | 
 | tb_variant_filter / RLC regions | van Heusden P. https://github.com/COMBAT-TB/tb_variant_filter; Marin M. *et al.* (2022) *Bioinformatics* 38:1781–1787 |
-| BCFtools | Danecek P. *et al.* (2021) *GigaScience* 10:giab008 | https://github.com/samtools/bcftools
-| MAFFT | Katoh K. & Standley D.M. (2013) *Mol. Biol. Evol.* 30:772–780 | https://academic.oup.com/mbe/article/30/4/772/1073398
-| IQ-TREE | Minh B.Q. *et al.* (2020) *Mol. Biol. Evol.* 37:1530–1534 | https://academic.oup.com/mbe/article/37/5/1530/5721363
-| MultiQC | Ewels P. *et al.* (2016) *Bioinformatics* 32:3047–3048 | https://pubmed.ncbi.nlm.nih.gov/27312411/
-| SeqKit | Shen W. *et al.* (2016) *PLoS ONE* 11:e0163962 | https://github.com/shenwei356/seqkit
+| BCFtools | Danecek P. *et al.* (2021) *GigaScience* 10:giab008 | https://github.com/samtools/bcftools | 
+| MAFFT | Katoh K. & Standley D.M. (2013) *Mol. Biol. Evol.* 30:772–780 | https://academic.oup.com/mbe/article/30/4/772/1073398 | 
+| IQ-TREE | Minh B.Q. *et al.* (2020) *Mol. Biol. Evol.* 37:1530–1534 | https://academic.oup.com/mbe/article/37/5/1530/5721363 | 
+| MultiQC | Ewels P. *et al.* (2016) *Bioinformatics* 32:3047–3048 | https://pubmed.ncbi.nlm.nih.gov/27312411 | 
+| SeqKit | Shen W. *et al.* (2016) *PLoS ONE* 11:e0163962 | https://github.com/shenwei356/seqkit | 
 
 ---
 
