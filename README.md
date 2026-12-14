@@ -516,6 +516,7 @@ If you use this pipeline, please cite the tools it relies on:
 ## 14. Contact
 
 **Betselot Zerihun**
+https://www.linkedin.com/in/betselot-zerihun-ayano-a90287189/
 Ethiopian Public Health Institute (EPHI), Addis Ababa, Ethiopia
 
 Questions, bugs and suggestions: please open an issue at
