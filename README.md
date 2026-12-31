@@ -83,7 +83,6 @@ flowchart TD
     H6 --> S
     I2 --> S
     M --> S
-    S --> T["16 Sample flow + workflow figures"]
 ```
 
 Step 16 also draws this graph from the run that produced it, with the tool
