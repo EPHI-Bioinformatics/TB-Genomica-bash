@@ -1,58 +1,43 @@
 #!/bin/bash
-set -eo pipefail
-set -o errtrace
+set -euo pipefail
 
 # =========================================
-# Step 5b: Quality Filtering (Sample Selection)
+# Step 5b: Quality filtering (sample selection)
+# Thresholds come from 00_config.sh (MIN_MEAN_COVERAGE, MIN_10X_BREADTH)
+# so the filter actually applied is the one documented there.
 # =========================================
-
 echo -e "\n🔬 Running Step 5b: Quality Filtering (Sample Selection)\n"
 
-# -------------------------
-# Load configuration
-# -------------------------
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/00_config.sh"
 
-# -------------------------
-# HARD VALIDATION
-# -------------------------
 : "${CSV_DIR:?❌ CSV_DIR not set in 00_config.sh}"
-: "${FAILED_DIR:?❌ FAILED_DIR not set in 00_config.sh}"
 : "${QUALIMAP_DIR:?❌ QUALIMAP_DIR not set in 00_config.sh}"
 
-# -------------------------
-# QC THRESHOLDS
-# -------------------------
-MIN_MEAN_COVERAGE=20
-MIN_10X_BREADTH=0.90
+command -v bc >/dev/null || { echo "❌ 'bc' not found (needed for threshold maths)"; exit 1; }
 
 MIN_COV_PCT_DISPLAY=$(echo "$MIN_10X_BREADTH * 100" | bc -l)
 
-echo "🔎 Applying filter thresholds:"
-echo "    - Minimum Mean Depth: ${MIN_MEAN_COVERAGE}x"
-echo "    - Minimum Genome Breadth at ≥10X: ${MIN_COV_PCT_DISPLAY}%"
+echo "🔎 Filter thresholds:"
+printf "    - Minimum mean depth: %sx\n" "$MIN_MEAN_COVERAGE"
+printf "    - Minimum genome breadth at >=10X: %.1f%%\n" "$MIN_COV_PCT_DISPLAY"
 
-QUALIMAP_INPUT_DIR="$QUALIMAP_DIR"
-
-OUTPUT_LIST="$CSV_DIR/high_quality_samples.txt"
+OUTPUT_LIST="$HIGH_QUALITY_SAMPLES"
 FILTERED_SAMPLES_LOG="$CSV_DIR/low_quality_samples_rejected.csv"
 QC_TSV="$CSV_DIR/sample_qc_metrics.tsv"
 QC_CSV="$CSV_DIR/sample_qc_metrics.csv"
 
-mkdir -p "$CSV_DIR" "$FAILED_DIR"
+mkdir -p "$CSV_DIR"
 
-> "$OUTPUT_LIST"
-echo "Sample,Status,Depth,Genome_≥10X,Reason" > "$FILTERED_SAMPLES_LOG"
-echo -e "Sample\tDepth\tGenome_≥10X\tStatus" > "$QC_TSV"
-echo "Sample,Depth,Genome_≥10X,Status" > "$QC_CSV"
+: > "$OUTPUT_LIST"
+echo "Sample,Status,Depth,Genome_10X,Reason" > "$FILTERED_SAMPLES_LOG"
+printf "Sample\tDepth\tGenome_10X\tGenome_20X\tGenome_30X\tStatus\n" > "$QC_TSV"
+echo "Sample,Depth,Genome_10X,Genome_20X,Genome_30X,Status" > "$QC_CSV"
 
-mapfile -t REPORT_DIRS < <(
-    find "$QUALIMAP_INPUT_DIR" -mindepth 1 -maxdepth 1 -type d | sort
-)
+mapfile -t REPORT_DIRS < <(find "$QUALIMAP_DIR" -mindepth 1 -maxdepth 1 -type d ! -name logs | sort -V)
 
-if [[ ${#REPORT_DIRS[@]} -eq 0 ]]; then
-    echo -e "\e[31m❌ ERROR: No Qualimap report directories found in $QUALIMAP_INPUT_DIR\e[0m"
+if (( ${#REPORT_DIRS[@]} == 0 )); then
+    echo -e "\e[31m❌ ERROR: No Qualimap report directories found in $QUALIMAP_DIR\e[0m"
     exit 1
 fi
 
@@ -61,36 +46,40 @@ echo "📁 Found ${#REPORT_DIRS[@]} samples for quality check."
 PASSED_COUNT=0
 FAILED_COUNT=0
 
-# -------------------------
-# Safe bc wrapper
-# -------------------------
-safe_bc () {
-    echo "$1" | bc -l 2>/dev/null || echo 0
-}
+safe_bc() { echo "$1" | bc -l 2>/dev/null || echo 0; }
 
 for DIR in "${REPORT_DIRS[@]}"; do
-
     SAMPLE=$(basename "$DIR")
     QUALIMAP_FILE="$DIR/genome_results.txt"
 
-    if [[ ! -f "$QUALIMAP_FILE" ]]; then
-        echo "⚠ Skipping $SAMPLE: Missing Qualimap report."
-        echo "$SAMPLE,FAILED,N/A,N/A,Missing_Qualimap_Report" >> "$FILTERED_SAMPLES_LOG"
-        echo -e "$SAMPLE\tN/A\tN/A\tFAIL" >> "$QC_TSV"
-        echo "$SAMPLE,N/A,N/A,FAIL" >> "$QC_CSV"
+    if [[ ! -s "$QUALIMAP_FILE" ]]; then
+        echo "⚠ Skipping $SAMPLE: missing Qualimap report."
+        echo "$SAMPLE,FAILED,NA,NA,Missing_Qualimap_Report" >> "$FILTERED_SAMPLES_LOG"
+        printf "%s\tNA\tNA\tNA\tNA\tFAIL\n" "$SAMPLE" >> "$QC_TSV"
+        echo "$SAMPLE,NA,NA,NA,NA,FAIL" >> "$QC_CSV"
+        FAILED_COUNT=$((FAILED_COUNT + 1))
         continue
     fi
 
-    # Added || true to prevent set -e from killing script if grep finds nothing
-    DEPTH=$(grep -m1 "mean coverageData" "$QUALIMAP_FILE" \
-        | awk -F'=' '{print $2}' | tr -d 'X[:space:]' || echo "0")
+    DEPTH=$(awk -F'=' '/mean coverageData/ {gsub(/[X,[:space:]]/,"",$2); print $2; exit}' "$QUALIMAP_FILE")
 
-    COV_RAW=$(grep "coverageData >= 10X" "$QUALIMAP_FILE" \
-        | head -n 1 | grep -oE '[0-9]+(\.[0-9]+)?' | head -n 1 || echo "0")
+    # Qualimap writes one "% of reference with a coverageData >= NX" line per
+    # threshold; only the 10X line was read.  20X and 30X were already in the
+    # report file, just never extracted.
+    breadth_at() {
+        grep -m1 "coverageData >= ${1}X" "$QUALIMAP_FILE" 2>/dev/null \
+            | grep -oE '[0-9]+(\.[0-9]+)?' | head -n1 || true
+    }
+    COV_RAW=$(breadth_at 10)
+    COV_20=$(breadth_at 20)
+    COV_30=$(breadth_at 30)
 
-    # Sanitize variables: if empty or non-numeric, default to 0
-    [[ "$DEPTH" =~ ^[0-9]+(\.[0-9]+)?$ ]] || DEPTH=0
-    [[ "$COV_RAW" =~ ^[0-9]+(\.[0-9]+)?$ ]] || COV_RAW=0
+    [[ "${DEPTH:-}"   =~ ^[0-9]+(\.[0-9]+)?$ ]] || DEPTH=0
+    [[ "${COV_RAW:-}" =~ ^[0-9]+(\.[0-9]+)?$ ]] || COV_RAW=0
+    # a threshold qualimap did not report stays NA rather than becoming 0,
+    # which would read as "no coverage" instead of "not measured"
+    [[ "${COV_20:-}"  =~ ^[0-9]+(\.[0-9]+)?$ ]] || COV_20=NA
+    [[ "${COV_30:-}"  =~ ^[0-9]+(\.[0-9]+)?$ ]] || COV_30=NA
 
     COV_RATIO=$(safe_bc "$COV_RAW / 100")
 
@@ -100,40 +89,41 @@ for DIR in "${REPORT_DIRS[@]}"; do
     DEPTH_FAIL=$(safe_bc "$DEPTH < $MIN_MEAN_COVERAGE")
     BREADTH_FAIL=$(safe_bc "$COV_RATIO < $MIN_10X_BREADTH")
 
-    if [[ "$DEPTH_FAIL" -eq 1 ]]; then
+    if [[ "${DEPTH_FAIL%%.*}" == "1" ]]; then
         PASS=false
         REASON+="Low_Depth(${DEPTH}x) "
     fi
-
-    if [[ "$BREADTH_FAIL" -eq 1 ]]; then
+    if [[ "${BREADTH_FAIL%%.*}" == "1" ]]; then
         PASS=false
-        REASON+="Low_≥10X_Breadth(${COV_RAW}%) "
+        REASON+="Low_10X_Breadth(${COV_RAW}%) "
     fi
 
     if $PASS; then
-        echo -e "✅ Passed: \e[32m$SAMPLE\e[0m (Depth: ${DEPTH}x, ≥10X: ${COV_RAW}%)"
+        echo -e "✅ Passed: \e[32m$SAMPLE\e[0m (depth ${DEPTH}x, >=10X ${COV_RAW}%)"
         echo "$SAMPLE" >> "$OUTPUT_LIST"
-        echo -e "$SAMPLE\t$DEPTH\t$COV_RAW\tPASS" >> "$QC_TSV"
-        echo "$SAMPLE,$DEPTH,$COV_RAW,PASS" >> "$QC_CSV"
+        printf "%s\t%s\t%s\t%s\t%s\tPASS\n" "$SAMPLE" "$DEPTH" "$COV_RAW" "$COV_20" "$COV_30" >> "$QC_TSV"
+        echo "$SAMPLE,$DEPTH,$COV_RAW,$COV_20,$COV_30,PASS" >> "$QC_CSV"
         PASSED_COUNT=$((PASSED_COUNT + 1))
     else
-        echo -e "❌ Rejected: \e[31m$SAMPLE\e[0m (Reason: $REASON)"
-        echo "$SAMPLE,REJECTED,${DEPTH}x,${COV_RAW}%,$REASON" >> "$FILTERED_SAMPLES_LOG"
-        echo -e "$SAMPLE\t$DEPTH\t$COV_RAW\tFAIL" >> "$QC_TSV"
-        echo "$SAMPLE,$DEPTH,$COV_RAW,FAIL" >> "$QC_CSV"
+        echo -e "❌ Rejected: \e[31m$SAMPLE\e[0m ($REASON)"
+        echo "$SAMPLE,REJECTED,${DEPTH}x,${COV_RAW}%,${REASON% }" >> "$FILTERED_SAMPLES_LOG"
+        printf "%s\t%s\t%s\t%s\t%s\tFAIL\n" "$SAMPLE" "$DEPTH" "$COV_RAW" "$COV_20" "$COV_30" >> "$QC_TSV"
+        echo "$SAMPLE,$DEPTH,$COV_RAW,$COV_20,$COV_30,FAIL" >> "$QC_CSV"
         FAILED_COUNT=$((FAILED_COUNT + 1))
     fi
-
 done
 
-echo -e "\n🎉 Quality Filtering Completed."
-echo "    - Total Samples: $((PASSED_COUNT + FAILED_COUNT))"
-echo "    - Samples Passed QC: $PASSED_COUNT"
-echo "    - Samples Rejected QC: $FAILED_COUNT"
+echo -e "\n================================================"
+echo "✅ STEP 05b COMPLETE"
+echo "   Total samples:   $((PASSED_COUNT + FAILED_COUNT))"
+echo "   Passed QC:       $PASSED_COUNT"
+echo "   Rejected:        $FAILED_COUNT"
+echo "   Passing list:    $OUTPUT_LIST"
+echo "   Metrics:         $QC_CSV"
+echo "================================================"
 
-if [[ "$PASSED_COUNT" -eq 0 ]]; then
-    echo -e "\n⚠ WARNING: Zero samples passed QC. Downstream steps may be skipped."
+if (( PASSED_COUNT == 0 )); then
+    echo -e "\n⚠ WARNING: Zero samples passed QC. Steps 6–10 will have nothing to work on."
 fi
 
-# Explicitly exit 0 to ensure Conda sees a success
 exit 0

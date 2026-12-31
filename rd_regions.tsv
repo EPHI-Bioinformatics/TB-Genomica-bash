@@ -1,0 +1,23 @@
+# Regions of Difference. He 2022 (10.21037/atm-21-6863) shows RD virulence
+# gene variation differs between lineages and tracks with TB recurrence, and
+# RDs are deletions, so a VCF is blind to them -- only coverage finds them.
+# Spans are given as the flanking locus tags of the classically deleted ORFs
+# and resolved against your own GFF at run time, so no coordinate is hard
+# coded. Verify the spans against your reference before publishing: the
+# literature does not define every RD identically.
+#name	first_locus	last_locus	note
+RD1	Rv3871	Rv3879c	ESX-1 / ESAT-6 locus; absent in all BCG
+RD2	Rv1978	Rv1988	absent in later BCG daughter strains
+RD3	Rv1573	Rv1586c	phiRv1 prophage
+RD4	Rv0221	Rv0223c	absent in M. bovis
+RD5	Rv2346c	Rv2353c	phospholipase C plcA-C; PE/PPE
+RD6	Rv1506c	Rv1516c	absent in M. bovis
+RD7	Rv1964	Rv1977	mce3 operon
+RD8	Rv0309	Rv0314c	absent in M. bovis
+RD9	Rv2072c	Rv2075c	absent in M. africanum and animal lineages
+RD12	Rv3120	Rv3124	absent in M. bovis
+RD13	Rv1255c	Rv1257c	variably absent
+RD14	Rv1766	Rv1773c	variably absent
+RD16	Rv3400	Rv3405c	absent in M. bovis BCG Moreau
+RD105	Rv0071	Rv0074	marker of lineage 2 (Beijing)
+RD750	Rv1519	Rv1519	marker of lineage 3 (CAS/Delhi)

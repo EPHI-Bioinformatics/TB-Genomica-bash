@@ -1,0 +1,77 @@
+# MultiQC configuration for TB-Genomica.
+#
+# Two problems this fixes, both visible in the General Statistics table:
+#
+# 1. One sample appeared as three rows -- "105_S2", "105_S2.kreport" and
+#    "105_S2_stats" -- because MultiQC names a row after the file a module
+#    read, not after the sample.  Every row then carried a different third of
+#    the metrics and none of them could be read across.  Truncating these
+#    suffixes merges the three into one row per sample.
+#
+# 2. The Kraken module puts "Homo sapiens" and "Top 5 species" in General
+#    Statistics.  Neither answers what an MTB run needs to know: how much of
+#    the library is MTBC, and what the next most abundant organism is.  The
+#    native columns are hidden here and replaced by three columns built from
+#    the pipeline's own Kraken summary (see make_mqc_tables.py).
+
+# ---------------------------------------------------------------------------
+# Sample naming
+# ---------------------------------------------------------------------------
+# Each entry truncates the file name from that string onwards, so
+# "105_S2.kreport" and "105_S2_stats" both become "105_S2".
+extra_fn_clean_exts:
+  - ".kreport"
+  - ".kraken2"
+  - ".kraken"
+  - "_kraken2"
+  - "_stats"
+  - ".stats"
+  - ".results"
+  - "_fastp"
+  - ".fastp"
+  - "_qualimap"
+  - ".qualimap"
+  - "_genome_results"
+  - ".snps"
+  - "_snps"
+  - ".bam"
+  - ".sorted"
+  - "_R1"
+  - "_R2"
+
+# Deliberately NOT listed: "_1" and "_2".  They look like read-pair suffixes
+# but would truncate any sample whose name ends in an underscore and a digit,
+# and this cohort is named "<id>_S<n>".  MultiQC already handles the common
+# read-pair forms on its own.
+fn_clean_trim:
+  - "."
+  - "_"
+  - "-"
+
+# ---------------------------------------------------------------------------
+# General Statistics columns
+# ---------------------------------------------------------------------------
+# Drop MultiQC's built-in Kraken module.  Its General Statistics columns
+# ("Top 5 species", "Unclassified", a top-taxon column) cannot be hidden by
+# table_columns_visible in MultiQC 1.35 -- that key is read but has no effect
+# on this module, which was verified against 1.35 before writing this -- so
+# the module is excluded instead and replaced by two pipeline-built sections:
+#   * General Statistics : MTBC %, 2nd taxon, 2nd taxon %
+#                          (tb_kraken_generalstats_mqc.yaml)
+#   * "Species screen (Kraken2)" : the full per-sample table
+#                          (tb_species_mqc.csv)
+# Nothing is lost but MultiQC's own Kraken bar plot.  To get it back, delete
+# the two lines below and accept the extra General Statistics columns.
+exclude_modules:
+  - kraken
+
+# Put the species columns next to the depth and variant columns rather than
+# at the far right, where a wide table hides them.
+table_columns_placement:
+  tb_kraken_generalstats:
+    MTBC_pct: 900
+    Second_taxon: 910
+    Second_taxon_pct: 920
+
+# A run of this size renders slowly with every plot expanded.
+max_table_rows: 2000

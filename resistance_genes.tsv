@@ -1,0 +1,25 @@
+# Drug-resistance targets and the compensatory loci that restore fitness after
+# resistance is acquired. Scanned alongside the virulence genes so that
+# coexistence can be assessed from one pass over the same VCFs.
+# role: dr_target = confers resistance; compensatory = restores fitness cost
+#locus_tag	gene	drug	role
+Rv1908c	katG	isoniazid	dr_target
+Rv1484	inhA	isoniazid	dr_target
+Rv2428	ahpC	isoniazid	compensatory
+Rv0667	rpoB	rifampicin	dr_target
+Rv0668	rpoC	rifampicin	compensatory
+Rv3457c	rpoA	rifampicin	compensatory
+Rv2043c	pncA	pyrazinamide	dr_target
+Rv3795	embB	ethambutol	dr_target
+Rv3794	embA	ethambutol	dr_target
+Rv0682	rpsL	streptomycin	dr_target
+Rv3919c	gid	streptomycin	dr_target
+Rv0006	gyrA	fluoroquinolone	dr_target
+Rv0005	gyrB	fluoroquinolone	dr_target
+Rv3854c	ethA	ethionamide	dr_target
+Rv0486	mshA	ethionamide	compensatory
+Rv0678	mmpR5	bedaquiline/clofazimine	dr_target
+Rv1305	atpE	bedaquiline	dr_target
+Rv2535c	pepQ	bedaquiline/clofazimine	dr_target
+Rv2416c	eis	kanamycin	dr_target
+Rv1267c	embR	ethambutol	compensatory

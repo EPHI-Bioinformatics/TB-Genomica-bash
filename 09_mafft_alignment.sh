@@ -2,148 +2,182 @@
 set -euo pipefail
 
 # =========================================
-# Step 9: MAFFT MSA (WHOLE-GENOME SAFE MODE)
-# Model: FFT-based (auto) – Stable for MTB WGS
+# Step 9: multiple sequence alignment
+#
+# The step 8 consensus genomes are built by substituting SNPs into H37Rv, so
+# they are all exactly the reference length and already match position by
+# position. Re-aligning them is therefore unnecessary, and a whole-genome
+# MAFFT run on bacterial genomes is slow, memory-hungry and can introduce
+# gaps that shift true SNP positions.
+#
+# Default behaviour: verify that every sequence has the reference length and
+# write the alignment directly (fast, exact).
+# Set RUN_MAFFT=1 to force a real MAFFT run instead, e.g. when the input
+# sequences are not reference-anchored:
+#     RUN_MAFFT=1 bash 09_mafft_alignment.sh
 # =========================================
+echo -e "\n🔹 Running Step 9: Multiple Sequence Alignment\n"
 
-echo -e "\n🔹 Running Step 9: MAFFT Multiple Sequence Alignment (Stable – MTB WGS)\n"
-
-# -------------------------
-# Load configuration
-# -------------------------
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/00_config.sh"
 
-INPUT_CONSENSUS_DIR="$CONSENSUS_DIR"
-OUTPUT_MSA_DIR="$MSA_DIR"
-OUTPUT_MSA_FILE="${OUTPUT_MSA_DIR}/mafft_aligned.fasta"
-TEMP_INPUT_FILE="${OUTPUT_MSA_DIR}/all_consensus_temp.fasta"
-
-# 🔹 High-quality sample list (AUTHORITATIVE)
-HQ_SAMPLE_LIST="../results/csv_output/high_quality_samples.txt"
-
-mkdir -p "$OUTPUT_MSA_DIR"
+RUN_MAFFT="${RUN_MAFFT:-0}"
+OUTPUT_MSA_FILE="$MSA_DIR/mafft_aligned.fasta"
+INPUT_LIST="$MSA_DIR/.aligned_samples.txt"
+TEMP_INPUT_FILE="$SCRATCH_DIR/all_consensus_temp.fasta"
+mkdir -p "$MSA_DIR"
 
 # -------------------------
-# Activate MAFFT environment
+# Which samples: high-quality AND with a consensus that passed step 8
 # -------------------------
-conda_activate "$ENV_MAFFT"
-
-command -v mafft >/dev/null || {
-    echo "❌ MAFFT not found in environment"
-    conda deactivate
+if [[ ! -s "$HIGH_QUALITY_SAMPLES" ]]; then
+    echo -e "\e[31m❌ ERROR: High-quality sample list not found or empty: $HIGH_QUALITY_SAMPLES\e[0m"
     exit 1
+fi
+
+TARGETS=()
+while IFS= read -r ID; do
+    [[ -n "$ID" ]] || continue
+    [[ -s "$CONSENSUS_DIR/${ID}.fasta" ]] && TARGETS+=("$ID")
+done < <(sed 's/\r//g' "$(analysis_sample_list)" | awk 'NF' | sort -uV)
+
+if (( ${#TARGETS[@]} < 2 )); then
+    echo -e "\e[31m❌ ERROR: need at least 2 consensus genomes, found ${#TARGETS[@]}.\e[0m"
+    echo "   Check step 8 output in $CONSENSUS_DIR"
+    exit 1
+fi
+echo "✅ ${#TARGETS[@]} consensus genomes to align"
+
+# -------------------------
+# Resume: is the existing alignment built from exactly these samples?
+SNP_MSA_FILE="$MSA_DIR/snp_alignment.fasta"
+
+build_snp_alignment() {
+    [[ "${MAKE_SNP_ALIGNMENT:-1}" == "1" ]] || return 0
+    # rebuild when missing or older than the alignment it comes from
+    if [[ -s "$SNP_MSA_FILE" && ! "$OUTPUT_MSA_FILE" -nt "$SNP_MSA_FILE" ]]; then
+        echo "   SNP alignment already current: $SNP_MSA_FILE"
+        return 0
+    fi
+    echo -e "\n🔬 Reducing the alignment to its variable sites..."
+    if python3 -I "$SCRIPT_DIR/extract_snp_alignment.py" \
+            "$OUTPUT_MSA_FILE" "$SNP_MSA_FILE" \
+            --max-missing "${SNP_MAX_MISSING:-1.0}"; then
+        echo "   SNP alignment:   $SNP_MSA_FILE"
+    else
+        echo -e "\e[33m   ⚠ SNP extraction failed — step 10 will use the full alignment.\e[0m"
+        rm -f "$SNP_MSA_FILE"
+    fi
 }
 
-echo "✅ MAFFT found"
-
 # -------------------------
-# Load high-quality sample IDs
-# -------------------------
-if [[ ! -s "$HQ_SAMPLE_LIST" ]]; then
-    echo "❌ ERROR: High-quality sample list not found or empty: $HQ_SAMPLE_LIST"
-    conda deactivate
-    exit 1
-fi
-
-# Clean IDs (remove carriage returns and sort)
-HQ_IDS=$(sed 's/\r//g' "$HQ_SAMPLE_LIST" | sort -u)
-HQ_COUNT=$(echo "$HQ_IDS" | wc -l)
-
-if [[ "$HQ_COUNT" -lt 2 ]]; then
-    echo "❌ ERROR: Need ≥2 high-quality samples, found $HQ_COUNT"
-    conda deactivate
-    exit 1
-fi
-
-echo "✅ Target: $HQ_COUNT high-quality samples"
-
-# -------------------------
-# Resume logic: check MSA completeness vs HQ list
-# -------------------------
-RE_RUN=false
-
-if [[ -s "$OUTPUT_MSA_FILE" ]]; then
-    echo "ℹ️ Existing MSA found. Checking sample consistency..."
-    MSA_IDS=$(grep "^>" "$OUTPUT_MSA_FILE" | sed 's/^>//' | sed 's/\r//g' | sort -u)
-    
-    # Check if existing alignment matches our HQ list exactly
-    if ! diff <(echo "$HQ_IDS") <(echo "$MSA_IDS") >/dev/null; then
-        echo "⚠️ Sample mismatch (HQ list vs current alignment) — re-running MAFFT"
-        rm -f "$OUTPUT_MSA_FILE"
-        RE_RUN=true
-    else
-        echo "✅ Existing MSA is up-to-date. Skipping alignment."
+printf '%s\n' "${TARGETS[@]}" > "$INPUT_LIST.new"
+# The outgroup is appended to the alignment further down, so the expected id
+# list has to carry it here too -- otherwise this comparison is 107 unsorted
+# ids against 108 sorted ones and can never match, and the alignment is
+# rebuilt on every run even when nothing changed.
+OG_NAME=""
+if [[ -s "$OUTGROUP" ]]; then
+    OG_NAME=$(awk '/^>/ {sub(/^>/,""); print $1; exit}' "$OUTGROUP")
+    if [[ -n "$OG_NAME" ]] && ! printf '%s\n' "${TARGETS[@]}" | grep -qx "$OG_NAME"; then
+        echo "$OG_NAME" >> "$INPUT_LIST.new"
     fi
-else
-    echo "ℹ️ No existing MSA found — proceeding to alignment"
-    RE_RUN=true
+fi
+sort -uV -o "$INPUT_LIST.new" "$INPUT_LIST.new"
+if [[ -s "$OUTPUT_MSA_FILE" ]]; then
+    MSA_IDS=$(grep "^>" "$OUTPUT_MSA_FILE" | sed 's/^>//' | sed 's/\r//g' | sort -uV)
+    if diff <(cat "$INPUT_LIST.new") <(echo "$MSA_IDS") >/dev/null 2>&1; then
+        echo "✅ Existing alignment already covers exactly these samples — skipping."
+        mv -f "$INPUT_LIST.new" "$INPUT_LIST"
+        build_snp_alignment
+        echo -e "\n✅ STEP 09 COMPLETE (unchanged): $OUTPUT_MSA_FILE"
+        [[ -s "$SNP_MSA_FILE" ]] && echo "   SNP alignment: $SNP_MSA_FILE"
+        exit 0
+    fi
+    echo "⚠️  Sample set has changed — rebuilding the alignment."
+    rm -f "$OUTPUT_MSA_FILE"
 fi
 
 # -------------------------
-# Run MAFFT if needed
+# Collect the sequences, one clean header per sample
 # -------------------------
-if [[ "$RE_RUN" = true ]]; then
-    echo "🔗 Collecting specific consensus files (ignoring duplicates)..."
-    > "$TEMP_INPUT_FILE"
+echo "🔗 Collecting consensus sequences..."
+: > "$TEMP_INPUT_FILE"
+for ID in "${TARGETS[@]}"; do
+    echo ">$ID" >> "$TEMP_INPUT_FILE"
+    grep -v "^>" "$CONSENSUS_DIR/${ID}.fasta" >> "$TEMP_INPUT_FILE"
+done
 
-    for ID in $HQ_IDS; do
-        # Finds file named EXACTLY ID.fasta or ID_consensus.fasta
-        FILE=$(find "$INPUT_CONSENSUS_DIR" -maxdepth 1 -type f \( -name "${ID}.fasta" -o -name "${ID}_consensus.fasta" \) | head -n 1)
-        
-        if [[ -f "$FILE" ]]; then
-            # Clean header to be JUST the ID (IQ-TREE safe)
-            echo ">$ID" >> "$TEMP_INPUT_FILE"
-            grep -v "^>" "$FILE" >> "$TEMP_INPUT_FILE"
-        else
-            echo "⚠️ Warning: No consensus file found for sample $ID in $INPUT_CONSENSUS_DIR"
-        fi
-    done
+# Optional outgroup, if it is not already present
+if [[ -s "$OUTGROUP" ]]; then
+    if [[ -n "$OG_NAME" ]] && ! printf '%s\n' "${TARGETS[@]}" | grep -qx "$OG_NAME"; then
+        echo "🌱 Adding outgroup: $OG_NAME"
+        echo ">$OG_NAME" >> "$TEMP_INPUT_FILE"
+        grep -v "^>" "$OUTGROUP" >> "$TEMP_INPUT_FILE"
+    fi
+fi
 
-    # Final check of temp file
-    PREPED_COUNT=$(grep -c "^>" "$TEMP_INPUT_FILE")
-    echo "📊 Prepared $PREPED_COUNT sequences for MAFFT."
+PREPED_COUNT=$(grep -c "^>" "$TEMP_INPUT_FILE")
+echo "📊 $PREPED_COUNT sequences prepared."
 
-    if [[ "$PREPED_COUNT" -lt 2 ]]; then
-        echo "❌ ERROR: Insufficient sequences for alignment."
-        rm -f "$TEMP_INPUT_FILE"
-        conda deactivate
+# -------------------------
+# Are all sequences already the same length?
+# -------------------------
+mapfile -t LENGTHS < <(awk '/^>/ {if (n != "") print n; n = 0; next} {n += length($0)} END {if (n != "") print n}' "$TEMP_INPUT_FILE")
+UNIQUE_LENGTHS=$(printf '%s\n' "${LENGTHS[@]}" | sort -u | wc -l)
+
+if (( UNIQUE_LENGTHS == 1 )) && [[ "$RUN_MAFFT" != "1" ]]; then
+    echo "✅ All sequences are ${LENGTHS[0]} bp and reference-anchored — no realignment needed."
+    mv -f "$TEMP_INPUT_FILE" "$OUTPUT_MSA_FILE"
+else
+    if (( UNIQUE_LENGTHS > 1 )); then
+        echo -e "\e[33m⚠ Sequences have $UNIQUE_LENGTHS different lengths — running MAFFT.\e[0m"
+    else
+        echo "ℹ️  RUN_MAFFT=1 — running MAFFT even though the lengths already match."
+    fi
+
+    conda_activate "$ENV_MAFFT"
+    command -v mafft >/dev/null || { echo "❌ MAFFT not found in $ENV_MAFFT"; exit 1; }
+
+    MAFFT_THREADS="${MAFFT_THREADS:-$THREADS}"
+    echo "🚀 Running MAFFT (memory-safe whole-genome mode, $MAFFT_THREADS threads)..."
+
+    RC=0
+    run_watched "$MSA_DIR/mafft.log" \
+        mafft --auto --parttree --maxiterate 0 --thread "$MAFFT_THREADS" \
+              --out "$OUTPUT_MSA_FILE" "$TEMP_INPUT_FILE" || RC=$?
+
+    conda deactivate 2>/dev/null || true
+
+    if (( RC != 0 )) || [[ ! -s "$OUTPUT_MSA_FILE" ]]; then
+        echo -e "\e[31m❌ MAFFT failed (exit $RC). See $MSA_DIR/mafft.log\e[0m"
+        rm -f "$OUTPUT_MSA_FILE" "$TEMP_INPUT_FILE"
         exit 1
     fi
-
-    echo "🚀 Running MAFFT (memory-safe, whole-genome mode)..."
-
-    # Memory-safe MAFFT for large bacterial genomes
-    # --parttree avoids building a full distance matrix in memory
-    # --thread 1 ensures minimal memory usage
-    mafft \
-        --auto \
-        --parttree \
-        --maxiterate 0 \
-        --thread 1 \
-        "$TEMP_INPUT_FILE" \
-        > "$OUTPUT_MSA_FILE"
-
     rm -f "$TEMP_INPUT_FILE"
-
-    # -------------------------
-    # Post-run validation
-    # -------------------------
-    FINAL_COUNT=$(grep "^>" "$OUTPUT_MSA_FILE" | wc -l)
-    if [[ "$FINAL_COUNT" -ne "$PREPED_COUNT" ]]; then
-        echo "❌ ERROR: Alignment sequence count mismatch!"
-    else
-        echo "✅ MAFFT alignment complete ($FINAL_COUNT samples)"
-    fi
 fi
 
+# -------------------------
+# Validation
+# -------------------------
+FINAL_COUNT=$(grep -c "^>" "$OUTPUT_MSA_FILE")
+if (( FINAL_COUNT != PREPED_COUNT )); then
+    echo -e "\e[31m❌ ERROR: alignment has $FINAL_COUNT sequences, expected $PREPED_COUNT.\e[0m"
+    exit 1
+fi
+mv -f "$INPUT_LIST.new" "$INPUT_LIST"
+
+ALN_LEN=$(awk '/^>/ {if (n) {print n; exit}; next} {n += length($0)}' "$OUTPUT_MSA_FILE")
 
 # -------------------------
-# Cleanup
+# SNP-only alignment (variable sites) for a fast tree
 # -------------------------
-conda deactivate
+build_snp_alignment
 
 echo -e "\n================================================"
-echo "✅ STEP 09 COMPLETE – CLEAN MTB WGS MSA"
+echo "✅ STEP 09 COMPLETE"
+echo "   Sequences:       $FINAL_COUNT"
+echo "   Alignment length: ${ALN_LEN:-?} bp"
+echo "   Alignment:       $OUTPUT_MSA_FILE"
+[[ -s "$SNP_MSA_FILE" ]] && echo "   SNP alignment:   $SNP_MSA_FILE"
 echo "================================================"
-

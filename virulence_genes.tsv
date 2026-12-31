@@ -1,0 +1,158 @@
+# Curated M. tuberculosis virulence loci. Locus tag is primary: SnpEff and GFF
+# gene names disagree often, Rv numbers do not. Category drives the grouping in
+# the summaries and figures.
+#locus_tag	gene	category	priority
+Rv3875	esxA	ESX-1	priority
+Rv3874	esxB	ESX-1	priority
+Rv3868	eccA1	ESX-1	
+Rv3869	eccB1	ESX-1	
+Rv3870	eccCa1	ESX-1	
+Rv3871	eccCb1	ESX-1	
+Rv3877	eccD1	ESX-1	
+Rv3883c	mycP1	ESX-1	
+Rv3864	espE	ESX-1	
+Rv3865	espF	ESX-1	
+Rv3866	espG1	ESX-1	
+Rv3867	espH	ESX-1	
+Rv3876	espI	ESX-1	
+Rv3616c	espA	ESX-1	
+Rv3615c	espC	ESX-1	
+Rv3614c	espD	ESX-1	
+Rv0282	eccA3	ESX-3	
+Rv0283	eccB3	ESX-3	
+Rv0284	eccC3	ESX-3	
+Rv0287	esxG	ESX-3	
+Rv0288	esxH	ESX-3	
+Rv0290	eccD3	ESX-3	
+Rv0291	mycP3	ESX-3	
+Rv1782	eccB5	ESX-5	
+Rv1783	eccC5	ESX-5	
+Rv1792	esxM	ESX-5	
+Rv1793	esxN	ESX-5	
+Rv1795	eccD5	ESX-5	
+Rv1796	mycP5	ESX-5	
+Rv1798	eccE5	ESX-5	
+Rv0166	fadD5	mce1	priority
+Rv0169	mce1A	mce1	priority
+Rv0170	mce1B	mce1	priority
+Rv0171	mce1C	mce1	priority
+Rv0172	mce1D	mce1	priority
+Rv0173	mce1E	mce1	priority
+Rv0174	mce1F	mce1	priority
+Rv0589	mce2A	mce2	
+Rv0590	mce2B	mce2	
+Rv0591	mce2C	mce2	
+Rv1966	mce3A	mce3	
+Rv1967	mce3B	mce3	
+Rv1968	mce3C	mce3	
+Rv3499c	mce4A	mce4	
+Rv3500c	mce4B	mce4	
+Rv3501c	mce4C	mce4	
+Rv0757	phoP	two-component	priority
+Rv0758	phoR	two-component	priority
+Rv3133c	dosR	two-component	
+Rv3132c	dosS	two-component	
+Rv2027c	dosT	two-component	
+Rv0981	mprA	two-component	
+Rv0982	mprB	two-component	
+Rv2416c	eis	immune-modulation	
+Rv3810	erp	immune-modulation	
+Rv2428	ahpC	oxidative-stress	
+Rv2427c	oxyR	oxidative-stress	
+Rv1908c	katG	oxidative-stress	
+Rv3416	whiB3	oxidative-stress	
+Rv2031c	hspX	stress-response	priority
+Rv2703	sigA	sigma-factor	
+Rv3223c	sigH	sigma-factor	
+Rv1221	sigE	sigma-factor	
+Rv3286c	sigF	sigma-factor	
+Rv3804c	fbpA	cell-envelope	
+Rv1886c	fbpB	cell-envelope	
+Rv0129c	fbpC	cell-envelope	
+Rv1411c	lprG	cell-envelope	
+Rv0206c	mmpL3	cell-envelope	
+Rv2942	mmpL7	cell-envelope	
+Rv0470c	pcaA	cell-envelope	
+Rv0475	hbhA	cell-envelope	
+Rv3487c	lipF	cell-envelope	
+Rv0410c	pknG	signalling	
+Rv2583c	relA	signalling	
+Rv2234	ptpA	signalling	
+Rv0153c	ptpB	signalling	
+Rv3310	sapM	signalling	
+Rv0198c	zmp1	signalling	
+Rv0467	icl1	metabolism	
+Rv3151	nuoG	metabolism	
+Rv3082c	virS	regulation	
+Rv1818c	PE_PGRS33	PE/PPE	
+Rv3872	PE35	PE/PPE	
+Rv3873	PPE68	PE/PPE	
+Rv1196	PPE18	PE/PPE	
+Rv2430c	PPE41	PE/PPE	
+Rv2930	fadD26	PDIM	priority
+Rv2931	ppsA	PDIM	priority
+Rv2932	ppsB	PDIM	priority
+Rv2933	ppsC	PDIM	priority
+Rv2934	ppsD	PDIM	priority
+Rv2935	ppsE	PDIM	priority
+Rv2936	drrA	PDIM	
+Rv2937	drrB	PDIM	
+Rv2938	drrC	PDIM	
+Rv2939	papA5	PDIM	
+Rv2940c	mas	PDIM	
+Rv1184c	mmpL10	PDIM	
+Rv0403c	mmpS3	PDIM	
+# --- Experimentally characterised virulence factors tabulated by Rahlwes 2023
+# --- (Virulence 14:2150449, doi 10.1080/21505594.2022.2150449), the review the
+# --- Amhara-Region WGS study drew its virulence-factor definition from.
+# --- Categories are that review's own functional grouping. Many are named only
+# --- by Rv number there, which is why a gene-name pattern cannot find them.
+Rv3763	lpqH	TLR2 modulation	priority
+Rv0934	pstS1	TLR2 modulation	
+Rv0577	cfp32	TLR2 modulation	
+Rv1016c	lpqT	TLR2 modulation	
+Rv3653	PE_PGRS61	TLR2 modulation	
+Rv1917c	PPE34	TLR2 modulation	
+Rv1789	PPE26	TLR2 modulation	
+Rv3425	PPE57	TLR2 modulation	
+Rv3478	PPE60	TLR2 modulation	
+Rv0754	PE_PGRS11	TLR2 modulation	
+Rv0978c	PE_PGRS17	TLR2 modulation	
+Rv0593	mce2E	cytokine modulation	
+Rv1970	mce3E	cytokine modulation	
+Rv3495c	mce4E	cytokine modulation	
+Rv1009	rpfB	cytokine modulation	
+Rv0847	lpqS	cytokine modulation	
+Rv3880c	espL	cytokine modulation	
+Rv1987	Rv1987	cytokine modulation	
+Rv2769c	PE27	cytokine modulation	
+Rv2824c	cas6	cytokine modulation	
+Rv2224c	hip1	cytokine modulation	
+Rv1651c	PE_PGRS30	phagosome arrest	
+Rv1821	secA2	phagosome arrest	
+Rv1926c	mpt63	phagosome arrest	
+Rv3812	PE_PGRS62	phagosome arrest	
+Rv1694	tlyA	phagosome arrest	
+Rv0462	lpdC	phagosome arrest	
+Rv2445c	ndk	phagosome arrest	
+Rv3091	Rv3091	phagosome arrest	
+Rv3881c	espB	phagosome arrest	
+Rv3654c	Rv3654c	cell death modulation	
+Rv3655c	Rv3655c	cell death modulation	
+Rv1743	pknE	cell death modulation	
+Rv3033	Rv3033	cell death modulation	
+Rv3903c	cpnT	cell death modulation	
+Rv2431c	PE25	cell death modulation	
+Rv1169c	PE11	cell death modulation	
+Rv3364c	Rv3364c	cell death modulation	
+Rv1746	pknF	cell death modulation	
+Rv1541c	lprI	other virulence	
+Rv0431	Rv0431	other virulence	
+Rv0440	groEL2	other virulence	
+Rv3194c	Rv3194c	other virulence	
+Rv1980c	mpt64	other virulence	
+Rv1266c	pknH	other virulence	
+Rv1477	ripA	other virulence	
+Rv2352c	PPE38	other virulence	
+Rv0927c	Rv0927c	other virulence	
+Rv2348	Rv2348	other virulence	

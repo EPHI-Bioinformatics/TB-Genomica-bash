@@ -1,0 +1,62 @@
+# Family-level detection of virulence factors, expanded against the reference
+# annotation rather than hand-listed. Each rule matches a gene name, locus tag
+# or product description; everything it catches is reported with tier=family,
+# as against tier=curated for the literature-specific list in
+# virulence_genes.tsv. Keeping the tiers apart matters: family membership is
+# an inference, a curated entry is a published finding, and a reviewer will
+# ask which is which.
+#
+# field	regex	category	tier
+name	^PE_PGRS\d+$	PE/PPE (PE_PGRS)	family
+name	^PE\d+[A-Za-z]?$	PE/PPE (PE)	family
+name	^PE$	PE/PPE (PE)	family
+name	^PPE\d+[A-Za-z]?$	PE/PPE (PPE)	family
+name	^esx[A-Z]$	ESX substrate	family
+name	^ecc[ABCDE][a-b]?\d$	ESX machinery	family
+name	^mycP\d$	ESX machinery	family
+name	^esp[A-Z]\d?$	ESX accessory	family
+name	^mce\d[A-F]$	mce operon	family
+name	^yrbE\d[AB]$	mce operon	family
+name	^lprN$	mce operon	family
+name	^mmpL\d+$	lipid transport	family
+name	^mmpS\d+$	lipid transport	family
+name	^pks\d+[A-Za-z]?$	polyketide synthesis	family
+name	^pps[A-E]$	PDIM/PGL synthesis	family
+name	^papA\d$	PDIM/PGL synthesis	family
+name	^drr[ABC]$	PDIM/PGL transport	family
+name	^sig[A-M]$	sigma factor	family
+name	^whiB\d$	redox regulation	family
+name	^vap[BC]\d+[A-Za-z]?$	toxin-antitoxin	family
+name	^maz[EF]\d*$	toxin-antitoxin	family
+name	^rel[BEFGJK]\d*$	toxin-antitoxin	family
+name	^hig[AB]\d*$	toxin-antitoxin	family
+name	^par[DE]\d*$	toxin-antitoxin	family
+name	^lip[A-Z]$	lipase/esterase	family
+name	^cut\d+$	lipase/esterase	family
+name	^fbp[ABC][12]?$	antigen 85 complex	family
+name	^sod[AC]$	oxidative stress	family
+name	^kat[GE]$	oxidative stress	family
+name	^tpx$	oxidative stress	family
+name	^trxB\d?$	oxidative stress	family
+name	^ctpV$	metal homeostasis	family
+name	^ide[R]$	metal homeostasis	family
+name	^mbt[A-J]$	siderophore (mycobactin)	family
+name	^irtAB?$	siderophore transport	family
+name	^esat6?$	ESX substrate	family
+product	ESAT-6[- ]like	ESX substrate	family
+product	PE[- ]PGRS family	PE/PPE (PE_PGRS)	family
+product	PPE family	PE/PPE (PPE)	family
+product	[Tt]ype VII secretion	ESX machinery	family
+product	[Mm]ce[- ]family	mce operon	family
+product	[Vv]irulence factor	annotated virulence	family
+product	[Hh]emolysin	annotated virulence	family
+product	[Pp]hospholipase C	annotated virulence	family
+product	[Tt]oxin	toxin-antitoxin	family
+product	[Aa]ntigen	antigen	family
+name	^plc[A-D]$	phospholipase C	family
+name	^lpq[A-Z]$	lipoprotein	family
+name	^lprA|^lprG$	lipoprotein	family
+name	^esp[A-Z]\d*$	ESX accessory	family
+name	^pe_pgrs\d+$	PE/PPE (PE_PGRS)	family
+product	[Ll]ipoprotein Lpq	lipoprotein	family
+product	[Pp]hospholipase	annotated virulence	family
