@@ -2,7 +2,8 @@
 
 **Whole-genome sequencing analysis pipeline for *Mycobacterium tuberculosis***
 
-TB-Genomica takes paired-end Illumina reads from *M. tuberculosis* isolates and produces:
+TB-Genomica takes Illumina reads from *M. tuberculosis* isolates, paired-end or
+single-end, and produces:
 
 - read quality reports before and after trimming
 - variant calls against the H37Rv reference
@@ -38,6 +39,7 @@ It is written in plain Bash and Python, uses one conda environment per tool, and
 12. [Notes on behaviour](#12-notes-on-behaviour)
 13. [Tools and citations](#13-tools-and-citations)
 14. [Contact](#14-contact)
+15. [Version history](#version-history)
 
 ---
 
@@ -52,23 +54,46 @@ flowchart TD
     C --> E["04 Snippy mapping and variant calling"]
     E --> F["05 Qualimap BAM QC"]
     F --> G["05b Coverage filter"]
-    G --> H["06 TB-Profiler: lineage and drug resistance"]
-    G --> I["07 Variant filtering: RLC mask"]
+
+    G --> H["06a TB-Profiler: lineage, resistance, spoligotype"]
+    G --> H2["06b Mykrobe"]
+    G --> H3["06c tbtAMR"]
+    H --> H4["06d Resistance concordance"]
+    H2 --> H4
+    H3 --> H4
+    H --> H5["06a2 iTOL annotation files"]
+    G --> H6["06e Resistance-gene coverage"]
+    H4 --> H6
+    G --> H7["06f Virulence gene variants"]
+
+    G --> I["07 Variant filtering: RLC + DR mask"]
     I --> I2["07b Mixed-infection screen"]
+    H --> I2
+    C2 --> I2
     I2 --> J["08 Masked consensus"]
-    J --> K["09 Alignment (already reference-anchored)"]
+    J --> K["09 Alignment + SNP alignment"]
+    R["08b Outgroup consensus (optional)"] --> K
     K --> L["10 IQ-TREE phylogeny"]
     J --> M["12 SNP clustering + heatmap"]
     L --> P["13 Tree visualization"]
+    M --> P
     H --> P
     J --> Q["14 Transmission network"]
     H --> Q
     H --> M
+
     C --> N["11 MultiQC report"]
     F --> N
     H --> N
     L --> N
-````
+    H7 --> N
+
+    H4 --> S["15 Per-sample reports"]
+    H6 --> S
+    I2 --> S
+    M --> S
+    S --> T["16 Sample flow + workflow figures"]
+```
 
 | Step | Script | What it does | Main tool |
 |------|--------|--------------|-----------|
@@ -85,18 +110,23 @@ flowchart TD
 | 6b | `06b_mykrobe.sh` | Second resistance/lineage caller | Mykrobe |
 | 6c | `06c_tbtamr.sh` | Third resistance/lineage caller | tbtAMR |
 | 6d | `06d_resistance_concordance.sh` → `06d_resistance_concordance.py` | Agreement between the three callers | Python |
+| 6e | `06e_dr_gene_coverage.sh` → `dr_gene_coverage.py` | Depth and breadth of every drug-resistance gene | samtools |
+| 6f | `06f_virulence.sh` → `virulence.py` | Virulence-gene variants, selection, burden, figures, report | Python |
 | 7  | `07_tb_variant_filter.sh` | Removes variants in repetitive / low-confidence regions | tb_variant_filter |
 | 7b | `07b_mixed_infection.sh` → `detect_mixed_infection.py` | Flags samples that look like two strains | Python |
 | 8  | `08_consensus.sh` | Builds a masked, reference-length consensus per sample | bcftools |
+| 8b | `08b_outgroup_consensus.sh` | Maps an outgroup assembly (*M. canettii*) to H37Rv for rooting | Snippy |
 | 9  | `09_mafft_alignment.sh` | Verifies reference-anchored alignment (MAFFT optional) | MAFFT |
 | 10 | `10_iqtree_phylogeny.sh` | Maximum-likelihood tree with branch support | IQ-TREE 3 |
 | 11 | `11_multiqc.sh` | Combines QC from all steps into one HTML report | MultiQC |
 | 12 | `12_snp_clustering.sh` → `snp_clustering.py` | SNP matrix, clusters and a heatmap, straight from the alignment | Python |
 | 13 | `13_phylogeny_visualization.sh` → `phylogeny_visualization.R` | Annotated tree figures (3 layouts) | R / ggtree |
+| 14 | `14_transmission_dynamics.sh` → `transmission_dynamics.py` | Transmission network and MST figures | Python / networkx |
 | 15 | `15_sample_report.sh` → `generate_sample_report.py` | One HTML (+PDF) report per sample, plus an index | Python |
-| 14 | `transmission_dynamics.py` | Transmission network and MST figures | Python |
+| 16 | `16_sample_flow.sh` → `sample_flow.py`, `pipeline_diagram.py` | CONSORT sample-flow funnel and the workflow dependency graph | Python |
 | –  | `tb_figures.py` | Plotting functions used by `transmission_dynamics.py` | matplotlib / networkx |
-| –  | `TB-Genomica_pipeline.sh` | Runs steps 1–12, plus 13 when R is present and 14 when `transmission_env` exists | – |
+| –  | `selftest.py` | 53 checks over the reporting layer (`--selftest`) | Python |
+| –  | `TB-Genomica_pipeline.sh` | Runs every step; see [section 5.1](#51-run-everything) for the order | – |
 
 ---
 
@@ -218,7 +248,7 @@ Put paired-end, gzipped FASTQ files in `raw_reads/`. Accepted names:
 | SRA | `SAMPLE_1.fastq.gz` | `SAMPLE_2.fastq.gz` |
 
 - `SAMPLE` becomes the sample ID in every output. Use letters, digits, `-` and `_` only, with no spaces.
-- Every sample needs both R1 and R2. Single-end samples are trimmed, but Snippy (step 4) skips them.
+- Single-end libraries are supported throughout; see [section 4b](#4b-read-file-naming-and-single-end-libraries).
 
 ---
 
@@ -278,9 +308,14 @@ The runner:
 1. checks that `raw_reads/` contains FASTQ files
 2. checks that all conda environments exist
 3. warns if the project sits on a slow NTFS/fuse disk
-4. runs steps 1, 2, 2b, then 3 → 7, 7b, 8 → 12, then step 13 when R is available and step 14
-   when `transmission_env` exists, showing a progress bar and the time each
-   step took
+4. runs the steps in this order, showing a progress bar and the time each
+   step took:
+
+       1 2 2b 3 4 5 5b 6a 6a2 6b 6c 6d 6e 6f 7 7b 8 8b 9 10 11 12 [13] [14] 15 16
+
+   Step 13 is included when an R with ggtree is available and step 14 when
+   `transmission_env` (or the current environment) can import networkx; the
+   rest always run.
 5. writes a full log to `logs/tb_genomica_<date>_<time>.log`
 
 If a step fails, the runner prints a warning and continues with the next one.
@@ -352,7 +387,16 @@ output is skipped whatever the pool size, so an interrupted run picks up where
 it stopped. Setting every pool to 1 restores the sequential path exactly, which
 is also the way to check that a parallel run and a sequential one agree.
 
-Steps 6b (mykrobe) and 6c (tbtAMR) are still sequential.
+### Which steps are not pooled
+
+Steps 5 (Qualimap), 6b (Mykrobe) and 6c (tbtAMR) still run one sample at a
+time. On a few thousand samples they become the limit once steps 2, 4 and 6a
+are pooled, so budget for that before starting a large cohort.
+
+`00_config.sh` also defines `POOL_KRAKEN`, `POOL_MYKROBE` and `POOL_TBTAMR`,
+but **no step reads them yet**: they are placeholders for steps 2b, 6b and 6c,
+and setting one has no effect today. Only the three variables in the table
+above change anything.
 
 ## 6. Step-by-step description
 
@@ -432,7 +476,14 @@ Same as step 1, on the trimmed reads. Compare with step 1 to see how much was re
 ### Step 4: Mapping and variant calling with Snippy
 `04_snippy.sh`
 
-Maps trimmed reads to H37Rv and calls SNPs and small indels (minimum depth 10, minimum quality 30). Samples run one after another, each using all CPU threads. A sample without a paired R2 file is skipped and logged. Output from a failed sample is moved to `results/failed_samples/` for inspection. The final count works with any sample naming.
+Maps trimmed reads to H37Rv and calls SNPs and small indels (minimum depth 10,
+minimum quality 30). By default one sample runs at a time using all CPU threads;
+set `POOL_SNIPPY` to run several side by side (see
+[section 5b](#5b-running-several-samples-at-once)). A single-end library is
+mapped with `snippy --se`; if the installed snippy build has no `--se` flag the
+sample is skipped and logged with that reason. Output from a failed sample is
+moved to `results/failed_samples/` for inspection. The final count works with
+any sample naming.
 
 **Output:** `results/snippy_variants/SAMPLE/` containing `SAMPLE.vcf`, `SAMPLE.bam` and the other Snippy files.
 
@@ -787,7 +838,7 @@ Outputs, in `results/transmission_dynamics/` (shared with step 14 — see
 | `TB_Close_Pairs.csv` | Every pair within the probable cut-off, with both isolates' annotation |
 | `TB_Clustering_Report.txt` | Clustering rate, cluster sizes, isolates with too little comparable sequence |
 | `TB_SNP_Heatmap_Clustering.*` | Heatmap of the distance matrix, ordered by hierarchical clustering, with annotation rows and cluster blocks outlined |
-| `TB_Clustering_Dendrogram.*` | Average-linkage dendrogram with the threshold marked |
+| `TB_Clustering_Dendrogram.*` | Single-linkage dendrogram with the threshold marked (see [section 6b](#6b-how-a-cluster-is-defined-and-what-the-figures-draw)) |
 
 The annotation rows are built from whichever of lineage, sub-lineage,
 DR type and spoligotype family the summary actually contains. The colour
@@ -930,6 +981,9 @@ results/
 ├── tbtamr/                   # tbtAMR calls + master CSV (step 6c)
 ├── resistance_concordance/   # three-caller agreement (step 6d)
 ├── sample_reports/           # per-sample HTML/PDF reports (step 15)
+├── dr_gene_coverage/         # per-gene depth and breadth (step 6e)
+├── virulence/                # virulence variants, figures, report (step 6f)
+├── sample_flow/              # CONSORT funnel + workflow graph (step 16)
 ├── phylogeny_visualization/  # annotated tree figures (step 13)
 ├── failed_samples/           # output kept from failed samples
 └── transmission_dynamics/    # SNP matrix, cluster tables, heatmap,
@@ -1003,15 +1057,22 @@ Run-time behaviour:
 | Setting | Variable | Default |
 |---------|----------|---------|
 | Scratch space for temporary files | `SCRATCH_DIR` | `results/.scratch` |
-| Conda env holding R + ggtree | `ENV_PHYLOVIZ` | (empty: use the system R) |
+| Conda env holding R + ggtree | `ENV_PHYLOVIZ` | `phyloviz_env` |
 | Prefix stripped from names in figures | `LABEL_PREFIX` | (none) |
 | Per-sample fastp time limit | `FASTP_TIMEOUT` | 6h |
 | Stop a tool idle for this long | `FASTP_STALL_MIN` | 20 (minutes; 0 = off) |
 | Progress line interval | `HEARTBEAT_SEC` | 60 (seconds) |
 | Check raw `.gz` integrity | `CHECK_GZIP` | 1 |
 | Force a real MAFFT run | `RUN_MAFFT` | 0 |
-| IQ-TREE on variable sites only | `IQTREE_SNP_ONLY` | 0 |
+| IQ-TREE on variable sites only | `IQTREE_SNP_ONLY` | 1 |
+| Write the SNP-only alignment | `MAKE_SNP_ALIGNMENT` | 1 |
+| Accept bare `SAMPLE.fastq.gz` as single-end | `INCLUDE_SINGLE_END` | 1 |
 | IQ-TREE bootstrap replicates | `IQTREE_BOOTSTRAP` | 1000 |
+
+`RUN_MAFFT`, `IQTREE_BOOTSTRAP`, `MULTIQC_ALL` and `REPORT_ALL` are read by
+their own step scripts rather than declared in `00_config.sh`, so they are set
+on the command line or exported, not by editing the config file. The defaults
+above are the ones those scripts apply.
 
 Any of these can be set for a single run:
 
@@ -1178,7 +1239,7 @@ The CSV summaries in steps 1 and 3 are appended to, not overwritten. Step 5b rew
 | `❌ Missing reference file` | H37Rv files missing or named differently | Check [section 4.2](#42-reference-genome) |
 | `❌ Conda env not found: X` | Environment not created, or a different name | Create it ([section 3.3](#33-create-the-conda-environments)) or edit `ENV_*` in `00_config.sh` |
 | `No fastq files found` | Files not in `raw_reads/`, or not `.fastq.gz` | Check location and names ([section 4.3](#43-read-files)) |
-| Sample missing after step 4 | R2 file missing or named differently | Snippy needs both R1 and R2 |
+| Sample missing after step 4 | Single-end library and an old snippy | Needs a snippy with `--se`; the log names the sample |
 | Few or no samples pass step 5b | Low sequencing depth, or contamination | Check `sample_qc_metrics.csv` and the Qualimap reports |
 | Sample rejected in step 7 | Fewer than 50 variants vs H37Rv | Check for contamination or a failed library; may not be MTB |
 | High `N` fraction in step 8 | Low coverage or mask not matching | Check `consensus_masked_fraction.tsv` and the FASTA header (section 4.2) |
@@ -1263,6 +1324,8 @@ If you use this pipeline, please cite the tools it relies on:
 | MultiQC | Ewels P. *et al.* (2016) *Bioinformatics* 32:3047–3048 |
 | SeqKit | Shen W. *et al.* (2016) *PLoS ONE* 11:e0163962 |
 | Kraken 2 | Wood D.E. *et al.* (2019) *Genome Biology* 20:257 |
+| Mykrobe | Hunt M. *et al.* (2019) *Wellcome Open Res.* 4:191 |
+| tbtAMR / mutAMR | Sherry N.L. *et al.* https://github.com/MDU-PHL/tbtamr |
 | ggtree | Yu G. *et al.* (2017) *Methods Ecol. Evol.* 8:28–36 |
 
 ---
@@ -1274,6 +1337,18 @@ Ethiopian Public Health Institute (EPHI), Addis Ababa, Ethiopia
 
 Questions, bugs and suggestions: please open an issue at
 https://github.com/EPHI-Bioinformatics/TB-Genomica-bash/issues
+
+## Version history
+
+Entries are in release order, oldest first.
+
+**On module names before v3.7.0.** Entries below that version refer to
+`virulence_variants.py`, `virulence_selection.py`, `virulence_figures.py`,
+`virulence_objectives.py`, `virulence_master.py`, `virulence_report.py` and
+`virulence_genes_from_vfdb.py`. Those seven files no longer exist: v3.7.0
+merged them into `virulence.py`, where each is reachable as a sub-command. The
+entries are left as they were written, since they describe the version they
+belong to.
 
 ## v1.14.0
 
@@ -3159,3 +3234,118 @@ Not done here, and both need you: step 14 is skipped for want of networkx
 (`conda install -n transmission_env -c conda-forge networkx`), and the
 index-hopping check on the seven samples with a 2.6-10.1 % minor sub-lineage
 needs the sample sheet with index sequences and run IDs.
+
+## v3.4.1 - the self-test could not find a Python that draws
+
+`--selftest` reported "needs a Python with matplotlib" on a cluster where ten
+conda environments had it.
+
+Both the step 16 probe and the runner's own built their candidate paths as
+`$(conda info --base)/envs/<name>/bin/python3`. But `envs_dirs` is
+configurable and on a shared system it rarely sits under the base install: on
+the machine this surfaced on, the base is `/software/conda/mambaforge/24.3.0`
+while the environments live under `/gpfs/project/<user>/conda/envs`. Every
+candidate path was therefore wrong, and the probe fell through to a failure
+message that pointed at the wrong problem.
+
+Both now read `conda config --show envs_dirs` and scan the directories it
+lists, falling back to the base install. The same probe runs step 16, so this
+would otherwise have failed after everything else in a long run had finished.
+
+## v3.5.0 - single-end libraries, and several samples at once
+
+**Single-end libraries run through every step.** ENA and SRA publish a
+single-end run as a bare `SAMPLE.fastq.gz` with no mate suffix, and discovery
+recognised four paired spellings and nothing else, so those libraries were
+invisible. On one public cohort that was 74 of 3,369 samples. They are now
+found, and carried as single-end the whole way: fastp writes the trimmed
+output back as a bare `SAMPLE.fastq.gz` rather than `_R1`, so every later step
+rediscovers it as single-end instead of meeting a pair with a missing mate.
+Kraken2 classifies them unpaired, Snippy maps them with `--se`, and the three
+resistance callers each take one read file. `INCLUDE_SINGLE_END=0` restores
+paired-only discovery. [Section 4b](#4b-read-file-naming-and-single-end-libraries)
+has the naming rules and a warning about mixing them with paired-end data in
+one transmission analysis.
+
+**Steps 2, 4 and 6a can run N samples side by side.** Every per-sample tool
+stops scaling well short of a large machine's core count, so one sample given
+48 cores leaves most of them idle and the sequential loop, not the work, is
+what costs weeks on a few thousand samples. Pools default to 1, which is the
+old behaviour exactly. [Section 5b](#5b-running-several-samples-at-once) has
+the memory guidance and what changes above 1.
+
+Three things the pools needed. TB-Profiler uses fixed temporary names beneath
+its working directory, so concurrent samples sharing one overwrite each other;
+it now gets a directory per sample, and so does fastp. A subshell cannot write
+to its parent's variables, so each worker records its own outcome in a status
+file and the parent tallies them afterwards. And the failure CSVs are appended
+under `flock`: without it concurrent writers lose rows or interleave them
+mid-line, which 40 simultaneous writers reproduce reliably.
+
+## v3.5.1 - `00_config.sh` could not be sourced on its own
+
+The config sets `set -euo pipefail` itself and then read `$SCRIPT_DIR` in four
+places. Every step script exports that variable first, so the pipeline worked;
+anything that sourced the config directly aborted on the first of the four
+under `set -u`.
+
+The four now fall back to `_TBG_SCRIPT_DIR`, which the config derives from its
+own `BASH_SOURCE`. Worth recording how this was found: the v3.5.0 discovery
+checks had been passing only because `SCRIPT_DIR` was reaching the test process
+by another route. Re-run under `env -u SCRIPT_DIR`, all four failed. A test
+that depends on an inherited variable is testing the environment, not the code.
+
+## v3.6.0 - the dendrograms are single linkage
+
+A cluster is defined as the connected components of the <=12-SNP graph, and
+cutting a **single**-linkage tree at height h returns exactly those components.
+Under average linkage, used until this version, the dendrogram drawn beside the
+cluster tables did not agree with them: in a 107-isolate cohort three isolates
+sat inside the reported clusters and outside the coloured branches, so the
+tables said 28 isolates clustered and the figure coloured 25. The cluster count
+was 10 either way, so checking counts did not reveal it.
+
+Node labels now give the largest pairwise distance among the isolates below
+that node, as `max N SNPs`, instead of the linkage merge height, which produced
+impossible values such as "4.7 SNPs" and understated a cluster's spread.
+[Section 6b](#6b-how-a-cluster-is-defined-and-what-the-figures-draw) has the
+reasoning and what to do if you prefer another linkage for a figure of your own.
+
+## v3.6.1 - one colour per cluster, in every figure
+
+Clusters are drawn by two different programs, and each had its own palette, so
+seven of ten clusters changed colour between the transmission figures and the
+tree figures: C1 was red in one and blue in the other. Anyone comparing two
+figures of the same paper was following a different colour for the same
+isolates. Both now read one list, identical entry for entry, and `--selftest`
+fails if they drift apart.
+
+The R legend was also ordered C1, C10, C2 ... because the script sorted the
+cluster levels numerically but never made the column a factor, so ggplot
+re-sorted them as text and C10 landed second. Reading the key in sequence
+therefore gave nine labels before C10 appeared. Setting the factor levels is
+not enough on its own here, since the ring builder rebuilds the data frame and
+`gheatmap` reshapes it; the order is now pinned in the scale's own `breaks` and
+`limits`, with absent categories dropped.
+[Section 6c](#6c-one-colour-per-cluster-in-every-figure) has the detail.
+
+## v3.7.0 - the virulence analysis is one file
+
+Seven modules became `virulence.py`. Step 6f calls it and nothing else needed
+to change. Each old module's command line is kept as a sub-command, because the
+reason for them has not gone away: redrawing a figure reads tables already on
+disk and takes seconds, where re-running the analysis takes about seventeen
+minutes, almost all of it the coverage pass.
+[Section 6d](#6d-the-virulence-analysis-is-one-file) lists the sub-commands.
+
+Two Benjamini-Hochberg implementations had to survive the merge. They are both
+correct BH and they agree exactly when no p-value is `None`, but one tolerates
+`None` and returns `None` for those entries while the other raises on it and
+caps at 1.0. Letting either replace the other would have changed q-values
+across the virulence tables without failing anything, so each call site keeps
+the one it was written against and `--selftest` checks that they still differ
+in the right way. Every other duplicate was identical or a strict superset, and
+one copy is kept.
+
+`--selftest` grew from 21 checks to **53**, adding sample discovery, the
+linkage-matches-clusters identity, the two palettes, and the merge itself.
